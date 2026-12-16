@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { XMLParser } from 'fast-xml-parser';
 import { ApiError } from './errors.mjs';
 
@@ -93,10 +94,44 @@ export function parseDayAheadXml(xml) {
   return { status: 'published', documentId: String(body.mRID || ''), intervals: unique };
 }
 
+const retryDelays = [5000, 10000, 20000];
+
+// Shared by the scheduled importer and archive recovery. Keep transient
+// failures inside the request, away from market_fetch_status and alerts.
+export async function fetchDayAheadDocument(params, { fetcher = fetch, sleep = delay } = {}) {
+  const url = 'https://web-api.tp.entsoe.eu/api?' + params;
+  for (let attempt = 0; ; attempt++) {
+    let retryAfter = 0;
+    try {
+      const response = await fetcher(url, { signal: AbortSignal.timeout(45_000), redirect: 'error' });
+      if (response.ok) {
+        const xml = await response.text();
+        if (xml.length > 4_000_000) throw new ApiError(502, 'market_invalid_response', 'The market provider response is too large.');
+        return parseDayAheadXml(xml);
+      }
+      const header = response.headers?.get?.('retry-after');
+      if (header) {
+        const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - Date.now();
+        if (Number.isFinite(ms)) retryAfter = Math.min(ms, 45_000);
+      }
+      await response.body?.cancel();
+    } catch (error) {
+      // Preserve the parser's safe error codes. Never expose a fetch error,
+      // which can contain the provider URL and its security token.
+      if (attempt === retryDelays.length && error instanceof ApiError) throw error;
+    }
+    if (attempt === retryDelays.length) {
+      throw new ApiError(503, 'market_upstream_unavailable', 'The market provider is temporarily unavailable.');
+    }
+    await sleep(Math.max(retryDelays[attempt], retryAfter));
+  }
+}
+
 export class DayAheadMarket {
-  constructor({ token, fetcher = fetch, now = () => Date.now() }) {
+  constructor({ token, fetcher = fetch, now = () => Date.now(), sleep = delay }) {
     this.token = token;
     this.fetcher = fetcher;
+    this.sleep = sleep;
     this.now = now;
     this.cache = new Map();
     this.pending = new Map();
@@ -128,13 +163,7 @@ export class DayAheadMarket {
     const periodEnd = new Date(day + 2 * 86400000).toISOString().slice(0, 16).replace(/[-T:]/g, '');
     const params = new URLSearchParams({ securityToken: this.token, documentType: 'A44',
       in_Domain: selected.eic, out_Domain: selected.eic, periodStart, periodEnd });
-    let response;
-    try { response = await this.fetcher(`https://web-api.tp.entsoe.eu/api?${params}`, { signal: AbortSignal.timeout(15000) }); }
-    catch { throw new ApiError(503, 'market_upstream_unavailable', 'The market provider is temporarily unavailable.'); }
-    if (!response.ok) throw new ApiError(503, 'market_upstream_unavailable', 'The market provider is temporarily unavailable.');
-    const xml = await response.text();
-    if (xml.length > 4_000_000) throw new ApiError(502, 'market_invalid_response', 'The market provider response is too large.');
-    const parsed = parseDayAheadXml(xml);
+    const parsed = await fetchDayAheadDocument(params, { fetcher: this.fetcher, sleep: this.sleep });
     const intervals = parsed.intervals.filter(item => localDate(item.startUtc, selected.timezone) === date);
     const nextDay = new Date(day + 86400000).toISOString().slice(0, 10);
     const complete = intervals.length > 0

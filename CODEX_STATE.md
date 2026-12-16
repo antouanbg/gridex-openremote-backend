@@ -1,5 +1,13 @@
 # CODEX_STATE.md
 
+## 2026-12-16 · ENTSO-E A44
+
+Внедрено за заявките и автоматичното попълване на липсващи цени.
+До 4 опита по 45 секунди. Запазете общия клиент и при следващо обновяване.
+Deployed for scheduled requests and missing-day recovery. Up to four attempts
+of 45 seconds each. Keep the importer and watchdog on the same client.
+[Настройки и проверка / Configuration and verification](docs/ENTSOE_A44_INTEGRATION.md).
+
 ## 2026-10-08 — login identity deployed
 
 OpenRemote theme compatibility fix prepared; see docs/LOGIN_IDENTITY_2026_10_08.md.
