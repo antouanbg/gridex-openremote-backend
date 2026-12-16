@@ -1,5 +1,33 @@
 # Handoff — GrideX OpenRemote backend
 
+## 2026-12-16 · ENTSO-E A44 · BG
+
+**Внедрено / Deployed.** В 19:43 UTC двете услуги за цени бяха проверени
+с клиенти с лимит 45 секунди и три повторения. За 16 и 17 декември има по
+96 интервала и 24 средни цени. Няма пропуски. Сигналът е затворен в
+19:43:56 UTC и доставката на известието е потвърдена. Не са рестартирани
+други контейнери. Трите нови теста за повторения се провалиха на стария код.
+
+At 19:43 UTC both market services were verified with 45-second attempts and
+three retries. Dec 16 and 17 each have 96 intervals and 24 hourly means.
+No gaps. Recovery at 19:43:56 UTC, notification delivery confirmed. No other
+container restarted. Three new retry tests failed on the old client. All
+19 market tests passed on Node 22. Full local suite passed 155 with one
+unrelated PostgreSQL integration test skipped.
+
+At 17:02:08 UTC the local monitor reported the provider unavailable. The
+worker on 8c290a1 used a 15 s timeout. A read-only probe took 15.12 s for
+HTTP 200. The earlier generic error cannot establish the exact cause.
+All 7,588 expected BG quarter-hours from Sep 30 through Dec 17 were present.
+Owner requested 45 s per attempt and three retries before notification.
+See [A44 recovery, tests and rollback](docs/ENTSOE_A44_INTEGRATION.md).
+
+В 17:02:08 UTC мониторът отчете недостъпен доставчик. Клиентът във версия
+8c290a1 изчакваше 15 секунди. Проверка върна HTTP 200 за 15,12 секунди.
+Предишната обща грешка не доказва точната причина. Налични са всички 7588
+интервала за България от 30 септември до 17 декември. Одобрени са 45 секунди
+на опит и три повторения преди известие. [Проверки и връщане](docs/ENTSOE_A44_INTEGRATION.md).
+
 ## 2026-10-09 — service approval clarity (review only)
 
 Owner-approved scope: preserve organisation + member grants; distinguish their
